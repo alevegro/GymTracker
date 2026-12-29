@@ -19,6 +19,9 @@ Diario di allenamento per **palestra** e **corpo libero (calisthenics)**, pensat
 - **Schede**: più schede divise in giorni (A/B/C…), con serie, ripetizioni (anche a range), tempo, carico,
   recupero e note. Le consulti in palestra con l'ultima prestazione accanto a ogni esercizio, e con
   «Allenati oggi» le carichi nel diario già compilate.
+  - **Superserie**: in modifica collega due o più esercizi consecutivi (superserie, triserie, circuito) con un
+    unico recupero dopo il giro. Nel diario restano raggruppati e con «Compila insieme» li inserisci in un solo
+    pannello, giro dopo giro.
 - **Progressi** esercizio per esercizio: record, 1RM stimato, volume, ripetizioni e tempi massimi,
   grafico nel tempo e storico con i record evidenziati.
 - **Backup**: esporta e importa un file JSON (es. su iCloud Drive).

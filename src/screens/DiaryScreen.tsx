@@ -3,13 +3,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Calendar } from '../components/Calendar'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { LogEditor } from '../components/LogEditor'
+import { SupersetEditor } from '../components/SupersetEditor'
 import { Sheet } from '../components/Sheet'
 import { Icon } from '../components/Icon'
 import { db } from '../db'
 import type { ExerciseLookup } from '../hooks'
 import type { LogEntry, PlanDay } from '../types'
 import { addDays, fmtNum, formatDateLong, fromISO, relativeDay, setValue, toISO, todayISO } from '../utils'
-import { formatTarget, sortPlans, startPlanDay } from '../planUtils'
+import { blocksOf, formatTarget, sortPlans, startPlanDay, supersetName } from '../planUtils'
 import { toast } from '../toast'
 import { daysSinceBackup } from './SettingsScreen'
 
@@ -27,6 +28,7 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
   })
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<LogEntry | null>(null)
+  const [editingSuperset, setEditingSuperset] = useState<{ entries: LogEntry[]; label: string } | null>(null)
   const [fromPlan, setFromPlan] = useState(false)
 
   const rangeStart = addDays(toISO(month), -7)
@@ -68,6 +70,11 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
     setDate(t)
     const d = fromISO(t)
     setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
+  }
+
+  async function confirmAll(entries: LogEntry[]) {
+    await db.logs.bulkUpdate(entries.filter((l) => l.pending).map((l) => ({ key: l.id!, changes: { pending: false } })))
+    toast('Confermato')
   }
 
   async function confirmEntry(l: LogEntry) {
@@ -119,9 +126,42 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
       </div>
 
       <div className="stack">
-        {dayLogs.map((l) => (
-          <EntryCard key={l.id} entry={l} lookup={lookup} onOpen={() => setEditing(l)} onConfirm={() => confirmEntry(l)} />
-        ))}
+        {blocksOf(dayLogs, (l) => l.superset).map((b, n) => {
+          const entries = b.indices.map((i) => dayLogs[i])
+          const cards = entries.map((l) => (
+            <EntryCard key={l.id} entry={l} lookup={lookup} onOpen={() => setEditing(l)} onConfirm={() => confirmEntry(l)} />
+          ))
+          if (!b.group) return cards
+          const label = String(n + 1)
+          const anyPending = entries.some((l) => l.pending)
+          return (
+            <div key={entries[0].id} className="superset">
+              <div className="superset-head">
+                <Icon name="link" />
+                <span style={{ flex: 1 }}>
+                  {supersetName(entries.length)} <span className="muted">· {entries.length} esercizi</span>
+                </span>
+                {anyPending && (
+                  <button
+                    className="btn soft"
+                    style={{ minHeight: 34, padding: '0 10px', fontSize: 13, background: 'var(--card)' }}
+                    onClick={() => confirmAll(entries)}
+                  >
+                    <Icon name="check" /> Tutto fatto
+                  </button>
+                )}
+              </div>
+              <div className="stack">{cards}</div>
+              <button
+                className="btn primary block"
+                style={{ marginTop: 10, minHeight: 44 }}
+                onClick={() => setEditingSuperset({ entries, label })}
+              >
+                <Icon name="edit" /> Compila insieme
+              </button>
+            </div>
+          )
+        })}
         {!dayLogs.length && (
           <div className="card empty">
             <strong>Nessun allenamento</strong>
@@ -150,6 +190,14 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
         />
       )}
       {editing && <LogEditor lookup={lookup} entry={editing} onClose={() => setEditing(null)} />}
+      {editingSuperset && (
+        <SupersetEditor
+          lookup={lookup}
+          entries={editingSuperset.entries}
+          label={editingSuperset.label}
+          onClose={() => setEditingSuperset(null)}
+        />
+      )}
       {fromPlan && (
         <PlanDayPicker
           lookup={lookup}

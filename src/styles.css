@@ -1056,3 +1056,149 @@ button.list-item:active {
 .timer-on .toast {
   bottom: calc(var(--tabbar-h) + var(--safe-b) + 96px);
 }
+
+/* ---------- Superserie ---------- */
+
+.superset {
+  position: relative;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  padding: 10px 10px 10px 14px;
+}
+
+.superset::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.superset-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 10px;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.superset-head svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.superset-head .muted {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.superset > .stack > * + * {
+  margin-top: 8px;
+}
+
+.superset-badge {
+  flex: none;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.superset-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.superset-next svg {
+  width: 16px;
+  height: 16px;
+}
+
+.link-toggle {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.link-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+  background: var(--card-2);
+}
+
+.link-toggle button.on {
+  color: var(--accent);
+  background: var(--card);
+}
+
+.link-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.plan-superset {
+  position: relative;
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--card));
+  padding: 10px 0 0 6px;
+}
+
+.list > * + .plan-superset,
+.plan-superset + * {
+  border-top: 1px solid var(--border);
+}
+
+.plan-superset::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--accent);
+}
+
+.plan-superset .superset-head {
+  padding: 0 14px 0 10px;
+}
+
+.plan-superset .plan-ex + .plan-ex,
+.plan-superset .link-toggle + .plan-ex {
+  border-top: 1px dashed color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.list > .link-toggle,
+.plan-superset .link-toggle {
+  border-top: 1px solid var(--border);
+}
+
+.plan-superset .link-toggle {
+  border-top-style: dashed;
+  border-top-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}

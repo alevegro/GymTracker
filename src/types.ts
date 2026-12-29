@@ -49,6 +49,8 @@ export interface LogEntry {
   note?: string
   /** Recupero previsto dalla scheda, in secondi. */
   rest?: number
+  /** Esercizi consecutivi con lo stesso valore formano una superserie (creata dalla scheda). */
+  superset?: string
   /** Creato dalla scheda e non ancora confermato: escluso dai progressi. */
   pending?: boolean
   createdAt: number
@@ -64,6 +66,8 @@ export interface PlanExercise {
   weight?: number
   rest?: number // secondi
   note?: string
+  /** Esercizi consecutivi con lo stesso gruppo formano una superserie (o triserie/circuito). */
+  group?: string
 }
 
 export interface PlanDay {

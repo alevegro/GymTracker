@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from 'react'
+import { Fragment, useMemo, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sheet } from '../components/Sheet'
 import { Icon } from '../components/Icon'
@@ -8,7 +8,18 @@ import { db } from '../db'
 import type { ExerciseLookup } from '../hooks'
 import type { Exercise, LogEntry, Measure, Plan, PlanDay, PlanExercise } from '../types'
 import { formatDateShort, formatDuration, parseNum, summarizeSets, todayISO, uid, fmtNum } from '../utils'
-import { formatTarget, setActivePlan, sortPlans, startPlanDay } from '../planUtils'
+import {
+  blockLabels,
+  blocksOf,
+  formatTarget,
+  moveItem,
+  normalizeGroups,
+  setActivePlan,
+  sortPlans,
+  startPlanDay,
+  supersetName,
+  toggleLink,
+} from '../planUtils'
 import { toast } from '../toast'
 
 interface Props {
@@ -201,11 +212,20 @@ function PlanDetail({
 
   function move(i: number, dir: -1 | 1) {
     if (!day) return
-    const ex = [...day.exercises]
-    const j = i + dir
-    if (j < 0 || j >= ex.length) return
-    ;[ex[i], ex[j]] = [ex[j], ex[i]]
-    updateDay({ exercises: ex })
+    updateDay({ exercises: moveItem(day.exercises, i, dir) })
+  }
+
+  function link(i: number) {
+    if (!day) return
+    updateDay({ exercises: toggleLink(day.exercises, i) })
+  }
+
+  const blocks = day ? blocksOf(day.exercises, (e) => e.group) : []
+  const labels = day ? blockLabels(day.exercises, (e) => e.group) : []
+  const roleOf = (i: number): 'member' | 'last' | undefined => {
+    const b = blocks.find((x) => x.indices.includes(i))
+    if (!b?.group) return undefined
+    return b.indices[b.indices.length - 1] === i ? 'last' : 'member'
   }
 
   async function duplicate() {
@@ -314,36 +334,70 @@ function PlanDetail({
           )}
 
           <div className="list" style={{ marginTop: 12 }}>
-            {day.exercises.map((pe, i) => {
-              const ex = lookup.get(pe.exerciseId)
-              const last = lastById?.get(pe.exerciseId)
-              return (
-                <div key={`${pe.exerciseId}-${i}`} className="plan-ex">
-                  <div className="idx">{i + 1}</div>
-                  <button style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => setEditEx({ index: i, pe })}>
-                    <div className="name" style={{ fontWeight: 650 }}>
-                      {ex.name}
+            {blocks.map((b) => {
+              const items = b.indices.map((i) => {
+                const pe = day.exercises[i]
+                const ex = lookup.get(pe.exerciseId)
+                const last = lastById?.get(pe.exerciseId)
+                const inSuperset = !!b.group
+                const linked = i + 1 < day.exercises.length && pe.group != null && day.exercises[i + 1].group === pe.group
+                return (
+                  <Fragment key={`${pe.exerciseId}-${i}`}>
+                    <div className="plan-ex">
+                      <div className="idx">{labels[i]}</div>
+                      <button style={{ flex: 1, textAlign: 'left', minWidth: 0 }} onClick={() => setEditEx({ index: i, pe })}>
+                        <div className="name" style={{ fontWeight: 650 }}>
+                          {ex.name}
+                        </div>
+                        <div className="target">{formatTarget(pe)}</div>
+                        <div className="small muted">
+                          {[!inSuperset && pe.rest ? `Recupero ${formatDuration(pe.rest)}` : '', pe.note ?? '']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                        {!editing && last && (
+                          <div className="small" style={{ color: 'var(--text-3)', marginTop: 2 }}>
+                            Ultima ({formatDateShort(last.date)}): {summarizeSets(last.sets, last.measure)}
+                          </div>
+                        )}
+                      </button>
+                      {editing && (
+                        <div className="controls">
+                          <button className="icon-btn" aria-label="Sposta su" onClick={() => move(i, -1)}>
+                            <Icon name="chevronUp" />
+                          </button>
+                          <button className="icon-btn" aria-label="Sposta giù" onClick={() => move(i, 1)}>
+                            <Icon name="chevronDown" />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <div className="target">{formatTarget(pe)}</div>
-                    <div className="small muted">
-                      {[pe.rest ? `Recupero ${formatDuration(pe.rest)}` : '', pe.note ?? ''].filter(Boolean).join(' · ')}
-                    </div>
-                    {!editing && last && (
-                      <div className="small" style={{ color: 'var(--text-3)', marginTop: 2 }}>
-                        Ultima ({formatDateShort(last.date)}): {summarizeSets(last.sets, last.measure)}
+                    {editing && i + 1 < day.exercises.length && (
+                      <div className="link-toggle">
+                        <button className={linked ? 'on' : ''} onClick={() => link(i)}>
+                          <Icon name="link" />
+                          {linked ? 'Scollega dalla superserie' : 'Collega in superserie'}
+                        </button>
                       </div>
                     )}
-                  </button>
-                  {editing && (
-                    <div className="controls">
-                      <button className="icon-btn" aria-label="Sposta su" onClick={() => move(i, -1)}>
-                        <Icon name="chevronUp" />
-                      </button>
-                      <button className="icon-btn" aria-label="Sposta giù" onClick={() => move(i, 1)}>
-                        <Icon name="chevronDown" />
-                      </button>
-                    </div>
-                  )}
+                  </Fragment>
+                )
+              })
+              if (!b.group) return <Fragment key={b.indices[0]}>{items}</Fragment>
+              const lastPe = day.exercises[b.indices[b.indices.length - 1]]
+              return (
+                <div key={b.indices[0]} className="plan-superset">
+                  <div className="superset-head">
+                    <Icon name="link" />
+                    <span style={{ flex: 1 }}>
+                      {supersetName(b.indices.length)}{' '}
+                      <span className="muted">
+                        · {b.indices.length} esercizi senza pausa
+                        {lastPe.rest ? `, poi recupero ${formatDuration(lastPe.rest)}` : ''}
+                      </span>
+                    </span>
+                  </div>
+                  {items}
                 </div>
               )
             })}
@@ -398,16 +452,17 @@ function PlanDetail({
           name={lookup.get(editEx.pe.exerciseId).name}
           initial={editEx.pe}
           isNew={editEx.index < 0}
+          supersetRole={editEx.index < 0 ? undefined : roleOf(editEx.index)}
           onClose={() => setEditEx(null)}
           onSave={(pe) => {
             const ex = [...day.exercises]
             if (editEx.index < 0) ex.push(pe)
-            else ex[editEx.index] = pe
+            else ex[editEx.index] = { ...pe, group: day.exercises[editEx.index].group }
             updateDay({ exercises: ex })
             setEditEx(null)
           }}
           onDelete={() => {
-            updateDay({ exercises: day.exercises.filter((_, j) => j !== editEx.index) })
+            updateDay({ exercises: normalizeGroups(day.exercises.filter((_, j) => j !== editEx.index)) })
             setEditEx(null)
           }}
           onEditExercise={
@@ -446,10 +501,13 @@ function PlanExerciseEditor({
   onSave,
   onDelete,
   onEditExercise,
+  supersetRole,
 }: {
   name: string
   initial: PlanExercise
   isNew: boolean
+  /** Posizione nella superserie: «member» = non l'ultimo (niente recupero), «last» = recupero dopo il giro. */
+  supersetRole?: 'member' | 'last'
   onClose: () => void
   onSave: (pe: PlanExercise) => void
   onDelete: () => void
@@ -539,16 +597,23 @@ function PlanExerciseEditor({
             onChange={(e) => setWeight(e.target.value.replace(/[^0-9.,]/g, ''))}
           />
         </label>
-        <div className="field">
-          <span>Recupero tra le serie</span>
-          <div className="segmented">
-            {REST_OPTIONS.map((r) => (
-              <button key={r} className={rest === String(r) ? 'active' : ''} onClick={() => setRest(String(r))}>
-                {formatDuration(r)}
-              </button>
-            ))}
+        {supersetRole === 'member' ? (
+          <div className="hint">
+            Questo esercizio è in superserie: dopo ogni serie passi subito al successivo, senza recupero. Il recupero si
+            imposta sull'ultimo esercizio del gruppo e vale per l'intero giro.
           </div>
-        </div>
+        ) : (
+          <div className="field">
+            <span>{supersetRole === 'last' ? 'Recupero dopo il giro della superserie' : 'Recupero tra le serie'}</span>
+            <div className="segmented">
+              {REST_OPTIONS.map((r) => (
+                <button key={r} className={rest === String(r) ? 'active' : ''} onClick={() => setRest(String(r))}>
+                  {formatDuration(r)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="field">
           <span>Note</span>
           <input
