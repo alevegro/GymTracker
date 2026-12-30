@@ -671,7 +671,7 @@ function PlanExerciseEditor({
           <Icon name="plus" /> Aggiungi serie con valori diversi
         </button>
         {groups.length === 1 && (
-          <div className="hint" style={{ marginTop: -6 }}>
+          <div className="hint">
             Es. 3 × 8 con 80 kg e poi un'ultima serie a ripetizioni massime con carico ridotto.
           </div>
         )}
