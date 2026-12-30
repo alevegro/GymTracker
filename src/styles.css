@@ -1202,3 +1202,49 @@ button.list-item:active {
   border-top-style: dashed;
   border-top-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
+
+/* ---------- Serie a max ---------- */
+
+.segmented.small button {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.max-pill {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+}
+
+.set-group {
+  background: var(--card-2);
+}
+
+.num-input.max-set {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.num-input.max-set::placeholder {
+  color: var(--accent);
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.set-pill.max {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hint.warn {
+  color: var(--accent);
+  font-weight: 600;
+}

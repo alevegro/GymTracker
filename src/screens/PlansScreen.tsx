@@ -6,12 +6,13 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { ExerciseForm } from '../components/ExerciseForm'
 import { db } from '../db'
 import type { ExerciseLookup } from '../hooks'
-import type { Exercise, LogEntry, Measure, Plan, PlanDay, PlanExercise } from '../types'
+import type { Exercise, LogEntry, Measure, Plan, PlanDay, PlanExercise, PlanSetGroup } from '../types'
 import { formatDateShort, formatDuration, parseNum, summarizeSets, todayISO, uid, fmtNum } from '../utils'
 import {
   blockLabels,
   blocksOf,
   formatTarget,
+  setGroups as setGroupsOf,
   moveItem,
   normalizeGroups,
   setActivePlan,
@@ -493,6 +494,41 @@ function PlanDetail({
 
 const REST_OPTIONS = [45, 60, 90, 120, 180]
 
+interface GroupForm {
+  sets: string
+  reps: string
+  repsMax: string
+  min: string
+  sec: string
+  weight: string
+  max: boolean
+}
+
+function toGroupForm(g: PlanSetGroup): GroupForm {
+  const sec = g.seconds ?? 0
+  return {
+    sets: String(g.sets),
+    reps: g.reps != null ? String(g.reps) : '',
+    repsMax: g.repsMax != null ? String(g.repsMax) : '',
+    min: sec >= 60 ? String(Math.floor(sec / 60)) : '',
+    sec: sec ? String(sec % 60) : '',
+    weight: g.weight ? fmtNum(g.weight) : '',
+    max: !!g.max,
+  }
+}
+
+function fromGroupForm(g: GroupForm, measure: Measure, defaultSets: number): PlanSetGroup {
+  const seconds = (parseNum(g.min) ?? 0) * 60 + (parseNum(g.sec) ?? 0)
+  return {
+    sets: Math.max(1, Math.round(parseNum(g.sets) ?? defaultSets)),
+    reps: !g.max && measure === 'reps' ? parseNum(g.reps) : undefined,
+    repsMax: !g.max && measure === 'reps' ? parseNum(g.repsMax) : undefined,
+    seconds: !g.max && measure === 'time' ? seconds || 30 : undefined,
+    weight: parseNum(g.weight) || undefined,
+    max: g.max || undefined,
+  }
+}
+
 function PlanExerciseEditor({
   name,
   initial,
@@ -514,31 +550,26 @@ function PlanExerciseEditor({
   onEditExercise?: () => void
 }) {
   const [measure, setMeasure] = useState<Measure>(initial.measure)
-  const [sets, setSets] = useState(String(initial.sets))
-  const [reps, setReps] = useState(initial.reps != null ? String(initial.reps) : '')
-  const [repsMax, setRepsMax] = useState(initial.repsMax != null ? String(initial.repsMax) : '')
-  const [min, setMin] = useState(initial.seconds && initial.seconds >= 60 ? String(Math.floor(initial.seconds / 60)) : '')
-  const [sec, setSec] = useState(initial.seconds ? String(initial.seconds % 60) : '')
-  const [weight, setWeight] = useState(initial.weight ? fmtNum(initial.weight) : '')
+  const [groups, setGroups] = useState<GroupForm[]>(() => setGroupsOf(initial).map(toGroupForm))
   const [rest, setRest] = useState(initial.rest != null ? String(initial.rest) : '')
   const [note, setNote] = useState(initial.note ?? '')
 
   function save() {
-    const seconds = (parseNum(min) ?? 0) * 60 + (parseNum(sec) ?? 0)
+    const [main, ...extra] = groups.map((g, i) => fromGroupForm(g, measure, i === 0 ? 3 : 1))
     onSave({
       exerciseId: initial.exerciseId,
       measure,
-      sets: Math.max(1, Math.round(parseNum(sets) ?? 3)),
-      reps: measure === 'reps' ? parseNum(reps) : undefined,
-      repsMax: measure === 'reps' ? parseNum(repsMax) : undefined,
-      seconds: measure === 'time' ? seconds || 30 : undefined,
-      weight: parseNum(weight) || undefined,
+      ...main,
+      extra: extra.length ? extra : undefined,
       rest: parseNum(rest),
       note: note.trim() || undefined,
     })
   }
 
-  const digits = (f: (v: string) => void) => (e: ChangeEvent<HTMLInputElement>) => f(e.target.value.replace(/[^0-9]/g, ''))
+  const patchGroup = (i: number, patch: Partial<GroupForm>) =>
+    setGroups((gs) => gs.map((g, j) => (j === i ? { ...g, ...patch } : g)))
+  const digits = (i: number, key: keyof GroupForm) => (e: ChangeEvent<HTMLInputElement>) =>
+    patchGroup(i, { [key]: e.target.value.replace(/[^0-9]/g, '') })
 
   return (
     <Sheet
@@ -560,43 +591,89 @@ function PlanExerciseEditor({
             Tempo
           </button>
         </div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field" style={{ flex: 1 }}>
-            <span>Serie</span>
-            <input className="num-input" inputMode="numeric" value={sets} onChange={digits(setSets)} />
-          </label>
-          {measure === 'reps' ? (
-            <>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Ripetizioni</span>
-                <input className="num-input" inputMode="numeric" value={reps} onChange={digits(setReps)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>fino a (facolt.)</span>
-                <input className="num-input" inputMode="numeric" placeholder="–" value={repsMax} onChange={digits(setRepsMax)} />
-              </label>
-            </>
-          ) : (
-            <label className="field" style={{ flex: 2 }}>
-              <span>Tempo (min : sec)</span>
-              <div className="time-input">
-                <input className="num-input" inputMode="numeric" placeholder="0" value={min} onChange={digits(setMin)} />
-                <span className="sep">:</span>
-                <input className="num-input" inputMode="numeric" placeholder="00" value={sec} onChange={digits(setSec)} />
+        {groups.map((g, i) => (
+          <div key={i} className={groups.length > 1 ? 'card stack set-group' : 'stack'}>
+            {groups.length > 1 && (
+              <div className="row">
+                <b style={{ flex: 1 }}>{i === 0 ? 'Prime serie' : 'Poi'}</b>
+                {i > 0 && (
+                  <button
+                    className="icon-btn"
+                    aria-label="Rimuovi questo gruppo di serie"
+                    onClick={() => setGroups((gs) => gs.filter((_, j) => j !== i))}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                )}
               </div>
+            )}
+            <div className="segmented small">
+              <button className={!g.max ? 'active' : ''} onClick={() => patchGroup(i, { max: false })}>
+                {measure === 'reps' ? 'Ripetizioni fisse' : 'Tempo fisso'}
+              </button>
+              <button className={g.max ? 'active' : ''} onClick={() => patchGroup(i, { max: true })}>
+                Max (cedimento)
+              </button>
+            </div>
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              <label className="field" style={{ flex: 1 }}>
+                <span>Serie</span>
+                <input className="num-input" inputMode="numeric" aria-label="Numero di serie" value={g.sets} onChange={digits(i, 'sets')} />
+              </label>
+              {g.max ? (
+                <div className="field" style={{ flex: 2 }}>
+                  <span>{measure === 'reps' ? 'Ripetizioni' : 'Tempo'}</span>
+                  <div className="max-pill">{measure === 'reps' ? 'Max: più ripetizioni possibili' : 'Max: più a lungo possibile'}</div>
+                </div>
+              ) : measure === 'reps' ? (
+                <>
+                  <label className="field" style={{ flex: 1 }}>
+                    <span>Ripetizioni</span>
+                    <input className="num-input" inputMode="numeric" value={g.reps} onChange={digits(i, 'reps')} />
+                  </label>
+                  <label className="field" style={{ flex: 1 }}>
+                    <span>fino a (facolt.)</span>
+                    <input className="num-input" inputMode="numeric" placeholder="–" value={g.repsMax} onChange={digits(i, 'repsMax')} />
+                  </label>
+                </>
+              ) : (
+                <label className="field" style={{ flex: 2 }}>
+                  <span>Tempo (min : sec)</span>
+                  <div className="time-input">
+                    <input className="num-input" inputMode="numeric" placeholder="0" value={g.min} onChange={digits(i, 'min')} />
+                    <span className="sep">:</span>
+                    <input className="num-input" inputMode="numeric" placeholder="00" value={g.sec} onChange={digits(i, 'sec')} />
+                  </div>
+                </label>
+              )}
+            </div>
+            <label className="field">
+              <span>
+                {i === 0
+                  ? "Carico in kg (vuoto = usa quello dell'ultima volta / corpo libero)"
+                  : 'Carico in kg (vuoto = come le prime serie)'}
+              </span>
+              <input
+                className="num-input"
+                inputMode="decimal"
+                placeholder="–"
+                value={g.weight}
+                onChange={(e) => patchGroup(i, { weight: e.target.value.replace(/[^0-9.,]/g, '') })}
+              />
             </label>
-          )}
-        </div>
-        <label className="field">
-          <span>Carico in kg (vuoto = usa quello dell'ultima volta / corpo libero)</span>
-          <input
-            className="num-input"
-            inputMode="decimal"
-            placeholder="–"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value.replace(/[^0-9.,]/g, ''))}
-          />
-        </label>
+          </div>
+        ))}
+        <button
+          className="btn soft block"
+          onClick={() => setGroups((gs) => [...gs, { sets: '1', reps: '', repsMax: '', min: '', sec: '', weight: '', max: true }])}
+        >
+          <Icon name="plus" /> Aggiungi serie con valori diversi
+        </button>
+        {groups.length === 1 && (
+          <div className="hint" style={{ marginTop: -6 }}>
+            Es. 3 × 8 con 80 kg e poi un'ultima serie a ripetizioni massime con carico ridotto.
+          </div>
+        )}
         {supersetRole === 'member' ? (
           <div className="hint">
             Questo esercizio è in superserie: dopo ogni serie passi subito al successivo, senza recupero. Il recupero si

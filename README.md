@@ -19,6 +19,8 @@ Diario di allenamento per **palestra** e **corpo libero (calisthenics)**, pensat
 - **Schede**: più schede divise in giorni (A/B/C…), con serie, ripetizioni (anche a range), tempo, carico,
   recupero e note. Le consulti in palestra con l'ultima prestazione accanto a ogni esercizio, e con
   «Allenati oggi» le carichi nel diario già compilate.
+  - **Serie diverse e serie a max**: un esercizio può avere più gruppi di serie (es. 3 × 8 · 80 kg + 1 × max · 60 kg).
+    Le serie «Max» (al cedimento) vanno compilate nel diario con le ripetizioni (o il tempo) effettivi.
   - **Superserie**: in modifica collega due o più esercizi consecutivi (superserie, triserie, circuito) con un
     unico recupero dopo il giro. Nel diario restano raggruppati e con «Compila insieme» li inserisci in un solo
     pannello, giro dopo giro.

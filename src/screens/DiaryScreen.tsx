@@ -10,7 +10,7 @@ import { db } from '../db'
 import type { ExerciseLookup } from '../hooks'
 import type { LogEntry, PlanDay } from '../types'
 import { addDays, fmtNum, formatDateLong, fromISO, relativeDay, setValue, toISO, todayISO } from '../utils'
-import { blocksOf, formatTarget, sortPlans, startPlanDay, supersetName } from '../planUtils'
+import { blocksOf, formatTarget, needsInput, sortPlans, startPlanDay, supersetName } from '../planUtils'
 import { toast } from '../toast'
 import { daysSinceBackup } from './SettingsScreen'
 
@@ -72,12 +72,15 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
     setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
   }
 
-  async function confirmAll(entries: LogEntry[]) {
+  async function confirmAll(entries: LogEntry[], label: string) {
+    if (entries.some((l) => l.pending && needsInput(l))) return setEditingSuperset({ entries, label })
     await db.logs.bulkUpdate(entries.filter((l) => l.pending).map((l) => ({ key: l.id!, changes: { pending: false } })))
     toast('Confermato')
   }
 
   async function confirmEntry(l: LogEntry) {
+    // Con una serie a max da compilare non si può confermare così com'è: si apre l'editor.
+    if (needsInput(l)) return setEditing(l)
     await db.logs.update(l.id!, { pending: false })
     toast('Confermato')
   }
@@ -145,7 +148,7 @@ export function DiaryScreen({ lookup, date, setDate, goTo }: Props) {
                   <button
                     className="btn soft"
                     style={{ minHeight: 34, padding: '0 10px', fontSize: 13, background: 'var(--card)' }}
-                    onClick={() => confirmAll(entries)}
+                    onClick={() => confirmAll(entries, label)}
                   >
                     <Icon name="check" /> Tutto fatto
                   </button>
@@ -247,9 +250,10 @@ function EntryCard({
       </div>
       <button className="entry-sets" style={{ width: '100%' }} onClick={onOpen}>
         {entry.sets.map((s, i) => (
-          <span key={i} className="set-pill" style={entry.pending ? { opacity: 0.6 } : undefined}>
-            {setValue(s, entry.measure)}
-            {entry.measure === 'reps' && <small> rip</small>}
+          <span key={i} className={`set-pill ${s.max ? 'max' : ''}`} style={entry.pending ? { opacity: 0.6 } : undefined}>
+            {setValue({ ...s, max: s.max && !(entry.measure === 'time' ? s.seconds : s.reps) }, entry.measure)}
+            {entry.measure === 'reps' && !(s.max && !s.reps) && <small> rip</small>}
+            {s.max && (entry.measure === 'time' ? s.seconds : s.reps) ? <small> max</small> : null}
             {s.weight ? <small> × {fmtNum(s.weight)} kg</small> : null}
           </span>
         ))}

@@ -1,17 +1,30 @@
 import Dexie from 'dexie'
 import { db } from './db'
-import type { LogEntry, Plan, PlanDay, PlanExercise, SetEntry } from './types'
+import type { LogEntry, Plan, PlanDay, PlanExercise, PlanSetGroup, SetEntry } from './types'
 import { formatDuration, fmtNum, uid } from './utils'
 
+/** Tutti i gruppi di serie di un esercizio della scheda: il principale e gli eventuali successivi. */
+export function setGroups(pe: PlanExercise): PlanSetGroup[] {
+  const { sets, reps, repsMax, seconds, weight, max } = pe
+  return [{ sets, reps, repsMax, seconds, weight, max }, ...(pe.extra ?? [])]
+}
+
+function formatGroup(g: PlanSetGroup, measure: PlanExercise['measure']): string {
+  const amount = g.max
+    ? 'max'
+    : measure === 'time'
+      ? formatDuration(g.seconds ?? 0)
+      : g.repsMax && g.repsMax !== g.reps
+        ? `${g.reps ?? '?'}–${g.repsMax}`
+        : String(g.reps ?? '?')
+  const base = `${g.sets} × ${amount}`
+  return g.weight ? `${base} · ${fmtNum(g.weight)} kg` : base
+}
+
 export function formatTarget(pe: PlanExercise): string {
-  const amount =
-    pe.measure === 'time'
-      ? formatDuration(pe.seconds ?? 0)
-      : pe.repsMax && pe.repsMax !== pe.reps
-        ? `${pe.reps ?? '?'}–${pe.repsMax}`
-        : String(pe.reps ?? '?')
-  const base = `${pe.sets} × ${amount}`
-  return pe.weight ? `${base} · ${fmtNum(pe.weight)} kg` : base
+  return setGroups(pe)
+    .map((g) => formatGroup(g, pe.measure))
+    .join(' + ')
 }
 
 /** Carico usato nell'ultima sessione confermata di un esercizio (serie più pesante). */
@@ -31,13 +44,22 @@ export async function startPlanDay(day: PlanDay, date: string): Promise<number> 
   const now = Date.now()
   const entries: LogEntry[] = []
   for (const [i, pe] of day.exercises.entries()) {
-    const weight = pe.weight ?? (await lastWeight(pe.exerciseId)) ?? 0
-    const set: SetEntry = pe.measure === 'time' ? { seconds: pe.seconds ?? 30, weight } : { reps: pe.reps ?? 10, weight }
+    const mainWeight = pe.weight ?? (await lastWeight(pe.exerciseId)) ?? 0
+    const sets: SetEntry[] = []
+    for (const g of setGroups(pe)) {
+      const weight = g.weight ?? mainWeight
+      const set: SetEntry = g.max
+        ? { weight, max: true }
+        : pe.measure === 'time'
+          ? { seconds: g.seconds ?? 30, weight }
+          : { reps: g.reps ?? 10, weight }
+      for (let k = 0; k < Math.max(1, g.sets); k++) sets.push({ ...set })
+    }
     entries.push({
       date,
       exerciseId: pe.exerciseId,
       measure: pe.measure,
-      sets: Array.from({ length: Math.max(1, pe.sets) }, () => ({ ...set })),
+      sets,
       note: pe.note,
       rest: pe.rest,
       // ID nuovo a ogni avvio: superserie di giorni diversi non si mescolano.
@@ -155,4 +177,9 @@ export function moveItem(exs: PlanExercise[], i: number, dir: -1 | 1): PlanExerc
   const order = blocks.map((x) => x.indices)
   ;[order[bi], order[bj]] = [order[bj], order[bi]]
   return normalizeGroups(order.flat().map((k) => exs[k]))
+}
+
+/** Una voce da compilare ha serie a max ancora senza valore: va aperta, non confermata così com'è. */
+export function needsInput(l: LogEntry): boolean {
+  return l.sets.some((s) => s.max && !(l.measure === 'time' ? s.seconds : s.reps))
 }

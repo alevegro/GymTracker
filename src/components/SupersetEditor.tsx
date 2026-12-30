@@ -19,15 +19,19 @@ interface Props {
 export function SupersetEditor({ lookup, entries, label, onClose }: Props) {
   const blocks = useRef<(SetsBlockHandle | null)[]>([])
   const [counts, setCounts] = useState<number[]>(() => entries.map(() => 0))
+  const [valid, setValid] = useState<boolean[]>(() => entries.map(() => false))
   const name = supersetName(entries.length)
   const last = entries[entries.length - 1]
   const total = counts.reduce((a, b) => a + b, 0)
   const pending = entries.some((e) => e.pending)
 
-  const setCount = useCallback((i: number, n: number) => {
+  const setCount = useCallback((i: number, n: number, ok: boolean) => {
     setCounts((cs) => (cs[i] === n ? cs : cs.map((c, j) => (j === i ? n : c))))
+    setValid((vs) => (vs[i] === ok ? vs : vs.map((v, j) => (j === i ? ok : v))))
   }, [])
-  const countSetters = useRef(entries.map((_, i) => (n: number) => setCount(i, n)))
+  const countSetters = useRef(entries.map((_, i) => (n: number, ok: boolean) => setCount(i, n, ok)))
+  // Si salva quando nessun blocco ha serie a max lasciate vuote e almeno uno ha serie valide.
+  const canSave = total > 0 && !blocksMissing(valid, counts)
 
   async function save() {
     let record: string | undefined
@@ -48,7 +52,7 @@ export function SupersetEditor({ lookup, entries, label, onClose }: Props) {
       closeLabel="Annulla"
       onClose={onClose}
       footer={
-        <button className="btn primary block" disabled={!total} onClick={save}>
+        <button className="btn primary block" disabled={!canSave} onClick={save}>
           <Icon name="check" /> {pending ? 'Conferma' : 'Salva'} {name.toLowerCase()} · {total} serie
         </button>
       }
@@ -98,4 +102,9 @@ export function SupersetEditor({ lookup, entries, label, onClose }: Props) {
       </div>
     </Sheet>
   )
+}
+
+/** Un blocco con serie valide ma non salvabile ha una serie a max senza valore. */
+function blocksMissing(valid: boolean[], counts: number[]): boolean {
+  return valid.some((v, i) => !v && counts[i] > 0)
 }

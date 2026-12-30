@@ -79,12 +79,31 @@ export function formatWeight(w: number): string {
 }
 
 export function setValue(set: SetEntry, measure: Measure): string {
-  return measure === 'time' ? formatDuration(set.seconds ?? 0) : String(set.reps ?? 0)
+  const v = measure === 'time' ? set.seconds : set.reps
+  if (set.max && !v) return 'max'
+  const s = measure === 'time' ? formatDuration(v ?? 0) : String(v ?? 0)
+  return set.max ? `${s} (max)` : s
 }
 
 /** Riassunto compatto delle serie: "3 × 10 · 60 kg" se uguali, altrimenti "10×60 · 8×65 kg". */
 export function summarizeSets(sets: SetEntry[], measure: Measure): string {
   if (!sets.length) return 'Nessuna serie'
+  if (sets.some((s) => s.max)) {
+    // Con serie a max: gruppi di serie consecutive uguali, es. "3 × 8 · 80 kg + 1 × 12 (max) · 60 kg".
+    const runs: SetEntry[][] = []
+    for (const s of sets) {
+      const r = runs[runs.length - 1]
+      const p = r?.[0]
+      if (p && p.weight === s.weight && p.reps === s.reps && p.seconds === s.seconds && !!p.max === !!s.max) r.push(s)
+      else runs.push([s])
+    }
+    return runs
+      .map((r) => {
+        const base = `${r.length} × ${setValue(r[0], measure)}`
+        return r[0].weight ? `${base} · ${formatWeight(r[0].weight)}` : base
+      })
+      .join(' + ')
+  }
   const same = sets.every(
     (s) => s.weight === sets[0].weight && s.reps === sets[0].reps && s.seconds === sets[0].seconds,
   )

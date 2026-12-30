@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Icon } from './Icon'
 import { RestCard, SetsBlock, type SetsBlockHandle } from './SetsBlock'
@@ -18,7 +18,13 @@ export function LogEditor({ lookup, entry, onClose }: Props) {
   const isNew = entry.id == null
   const [date, setDate] = useState(entry.date)
   const [count, setCount] = useState(0)
+  const [ok, setOk] = useState(false)
   const block = useRef<SetsBlockHandle>(null)
+
+  const onCount = useCallback((n: number, valid: boolean) => {
+    setCount(n)
+    setOk(valid)
+  }, [])
 
   async function save() {
     const r = await block.current?.save(date)
@@ -41,7 +47,7 @@ export function LogEditor({ lookup, entry, onClose }: Props) {
       closeLabel="Annulla"
       onClose={onClose}
       footer={
-        <button className="btn primary block" disabled={!count} onClick={save}>
+        <button className="btn primary block" disabled={!ok} onClick={save}>
           <Icon name="check" /> {entry.pending ? 'Conferma' : 'Salva'}
           {count > 0 && ` · ${count} serie`}
         </button>
@@ -61,7 +67,7 @@ export function LogEditor({ lookup, entry, onClose }: Props) {
           />
         </div>
 
-        <SetsBlock ref={block} lookup={lookup} entry={entry} date={date} onCountChange={setCount} />
+        <SetsBlock ref={block} lookup={lookup} entry={entry} date={date} onCountChange={onCount} />
 
         <RestCard exerciseId={entry.exerciseId} planRest={entry.rest} />
 

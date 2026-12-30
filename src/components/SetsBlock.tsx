@@ -13,9 +13,10 @@ interface Row {
   min: string
   sec: string
   weight: string
+  max?: boolean
 }
 
-const emptyRow = (): Row => ({ reps: '', min: '', sec: '', weight: '' })
+const emptyRow = (s?: SetEntry): Row => ({ reps: '', min: '', sec: '', weight: '', max: s?.max })
 
 function toRow(s: SetEntry): Row {
   const sec = s.seconds ?? 0
@@ -24,6 +25,7 @@ function toRow(s: SetEntry): Row {
     min: sec >= 60 ? String(Math.floor(sec / 60)) : '',
     sec: sec ? String(sec % 60) : '',
     weight: s.weight ? fmtNum(s.weight) : '',
+    max: s.max,
   }
 }
 
@@ -38,7 +40,8 @@ interface Props {
   date: string
   /** Intestazione mostrata sopra al blocco (usata nelle superserie). */
   header?: ReactNode
-  onCountChange?: (n: number) => void
+  /** Serie valide e se il blocco si può salvare (false se manca il valore di una serie a max). */
+  onCountChange?: (n: number, ok: boolean) => void
   ref?: Ref<SetsBlockHandle>
 }
 
@@ -50,7 +53,7 @@ export function SetsBlock({ lookup, entry, date, header, onCountChange, ref }: P
   const [note, setNote] = useState(entry.note ?? '')
   const [rows, setRows] = useState<Row[]>(() =>
     entry.pending || isNew
-      ? (entry.sets.length ? entry.sets : [{ weight: 0 }, { weight: 0 }, { weight: 0 }]).map(emptyRow)
+      ? (entry.sets.length ? entry.sets : [{ weight: 0 }, { weight: 0 }, { weight: 0 }]).map((s) => emptyRow(s))
       : entry.sets.map(toRow),
   )
   const touched = useRef(!isNew && !entry.pending)
@@ -94,7 +97,7 @@ export function SetsBlock({ lookup, entry, date, header, onCountChange, ref }: P
   // Per un nuovo inserimento, adegua il numero di serie a quelle dell'ultima volta.
   useEffect(() => {
     if (!touched.current && isNew && last && last.measure === measure && last.sets.length) {
-      setRows(last.sets.map(emptyRow))
+      setRows(last.sets.map((s) => emptyRow(s)))
     }
   }, [last, isNew, measure])
 
@@ -122,34 +125,41 @@ export function SetsBlock({ lookup, entry, date, header, onCountChange, ref }: P
     setRows(last.sets.map(toRow))
   }
 
-  function resolve(): SetEntry[] {
+  /** Serie da salvare, più quante serie a max sono ancora senza valore. */
+  function resolve(): { sets: SetEntry[]; missing: number } {
     const out: SetEntry[] = []
+    let missing = 0
     rows.forEach((r, i) => {
       const p = ph(i)
       const weight = parseNum(r.weight) ?? p?.weight ?? 0
+      // Nelle serie a max il valore va inserito: non si usa quello suggerito.
+      const fallback = r.max ? undefined : p
+      const flag = r.max ? { max: true } : {}
       if (measure === 'reps') {
-        const reps = parseNum(r.reps) ?? p?.reps
-        if (reps && reps > 0) out.push({ reps: Math.round(reps), weight })
+        const reps = parseNum(r.reps) ?? fallback?.reps
+        if (reps && reps > 0) out.push({ reps: Math.round(reps), weight, ...flag })
+        else if (r.max) missing++
       } else {
         const m = parseNum(r.min)
         const s = parseNum(r.sec)
-        const seconds = m == null && s == null ? p?.seconds : (m ?? 0) * 60 + (s ?? 0)
-        if (seconds && seconds > 0) out.push({ seconds: Math.round(seconds), weight })
+        const seconds = m == null && s == null ? fallback?.seconds : (m ?? 0) * 60 + (s ?? 0)
+        if (seconds && seconds > 0) out.push({ seconds: Math.round(seconds), weight, ...flag })
+        else if (r.max) missing++
       }
     })
-    return out
+    return { sets: out, missing }
   }
 
   const resolved = resolve()
 
   useEffect(() => {
-    onCountChange?.(resolved.length)
-  }, [resolved.length, onCountChange])
+    onCountChange?.(resolved.sets.length, resolved.missing === 0 && resolved.sets.length > 0)
+  }, [resolved.sets.length, resolved.missing, onCountChange])
 
   useImperativeHandle(ref, () => ({
     async save(saveDate: string) {
-      const sets = resolve()
-      if (!sets.length) return { saved: false }
+      const { sets, missing } = resolve()
+      if (!sets.length || missing) return { saved: false }
       const data: LogEntry = {
         date: saveDate,
         exerciseId: entry.exerciseId,
@@ -228,32 +238,32 @@ export function SetsBlock({ lookup, entry, date, header, onCountChange, ref }: P
               <div className="set-num">{i + 1}</div>
               {measure === 'reps' ? (
                 <input
-                  className="num-input"
+                  className={`num-input ${r.max ? 'max-set' : ''}`}
                   inputMode="numeric"
                   pattern="[0-9]*"
-                  aria-label={`${ex.name}: ripetizioni serie ${i + 1}`}
-                  placeholder={p?.reps != null ? String(p.reps) : '–'}
+                  aria-label={`${ex.name}: ripetizioni serie ${i + 1}${r.max ? ' (max)' : ''}`}
+                  placeholder={r.max ? 'max' : p?.reps != null ? String(p.reps) : '–'}
                   value={r.reps}
                   onChange={(e) => update(i, { reps: e.target.value.replace(/[^0-9]/g, '') })}
                 />
               ) : (
                 <div className="time-input">
                   <input
-                    className="num-input"
+                    className={`num-input ${r.max ? 'max-set' : ''}`}
                     inputMode="numeric"
                     pattern="[0-9]*"
                     aria-label={`${ex.name}: minuti serie ${i + 1}`}
-                    placeholder={pSec ? String(Math.floor(pSec / 60)) : '0'}
+                    placeholder={r.max ? '–' : pSec ? String(Math.floor(pSec / 60)) : '0'}
                     value={r.min}
                     onChange={(e) => update(i, { min: e.target.value.replace(/[^0-9]/g, '') })}
                   />
                   <span className="sep">:</span>
                   <input
-                    className="num-input"
+                    className={`num-input ${r.max ? 'max-set' : ''}`}
                     inputMode="numeric"
                     pattern="[0-9]*"
                     aria-label={`${ex.name}: secondi serie ${i + 1}`}
-                    placeholder={pSec ? String(pSec % 60).padStart(2, '0') : '00'}
+                    placeholder={r.max ? 'max' : pSec ? String(pSec % 60).padStart(2, '0') : '00'}
                     value={r.sec}
                     onChange={(e) => update(i, { sec: e.target.value.replace(/[^0-9]/g, '') })}
                   />
@@ -284,6 +294,15 @@ export function SetsBlock({ lookup, entry, date, header, onCountChange, ref }: P
       <button className="btn block" onClick={addSet}>
         <Icon name="plus" /> Aggiungi serie
       </button>
+
+      {resolved.missing > 0 && (
+        <div className="hint warn">
+          {measure === 'reps'
+            ? 'Scrivi quante ripetizioni hai fatto nella serie a max'
+            : 'Scrivi quanto hai tenuto nella serie a max'}{' '}
+          (o eliminala con ✕).
+        </div>
+      )}
 
       {!header &&
         (placeholders.length > 0 ? (
