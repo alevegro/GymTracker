@@ -2,6 +2,7 @@ import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, ty
 import Dexie from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Icon } from './Icon'
+import { RestPicker } from './RestPicker'
 import { db } from '../db'
 import type { ExerciseLookup } from '../hooks'
 import type { LogEntry, Measure, SetEntry } from '../types'
@@ -340,23 +341,16 @@ export function RestCard({ exerciseId, planRest, title = 'Recupero' }: { exercis
         <b style={{ flex: 1 }}>{title}</b>
         {planRest != null && <span className="small muted">da scheda: {formatDuration(planRest)}</span>}
       </div>
-      <div className="rest-picker">
-        <div className="segmented">
-          {(REST_OPTIONS.includes(rest) ? REST_OPTIONS : [...REST_OPTIONS, rest].sort((a, b) => a - b)).map((r) => (
-            <button key={r} className={rest === r ? 'active' : ''} onClick={() => setRest(r)}>
-              {formatDuration(r)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <RestPicker value={rest || undefined} onChange={(v) => setRest(v ?? 0)} options={REST_OPTIONS} />
       <button
         className="btn primary block"
+        disabled={!rest}
         onClick={() => {
           savePreferredRest(exerciseId, rest)
           startRest(rest)
         }}
       >
-        <Icon name="play" /> Avvia recupero {formatDuration(rest)}
+        <Icon name="play" /> Avvia recupero{rest ? ` ${formatDuration(rest)}` : ''}
       </button>
     </div>
   )

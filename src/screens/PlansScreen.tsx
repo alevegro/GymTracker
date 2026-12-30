@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sheet } from '../components/Sheet'
+import { RestPicker } from '../components/RestPicker'
 import { Icon } from '../components/Icon'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { ExerciseForm } from '../components/ExerciseForm'
@@ -551,7 +552,7 @@ function PlanExerciseEditor({
 }) {
   const [measure, setMeasure] = useState<Measure>(initial.measure)
   const [groups, setGroups] = useState<GroupForm[]>(() => setGroupsOf(initial).map(toGroupForm))
-  const [rest, setRest] = useState(initial.rest != null ? String(initial.rest) : '')
+  const [rest, setRest] = useState<number | undefined>(initial.rest)
   const [note, setNote] = useState(initial.note ?? '')
 
   function save() {
@@ -561,7 +562,7 @@ function PlanExerciseEditor({
       measure,
       ...main,
       extra: extra.length ? extra : undefined,
-      rest: parseNum(rest),
+      rest,
       note: note.trim() || undefined,
     })
   }
@@ -682,13 +683,7 @@ function PlanExerciseEditor({
         ) : (
           <div className="field">
             <span>{supersetRole === 'last' ? 'Recupero dopo il giro della superserie' : 'Recupero tra le serie'}</span>
-            <div className="segmented">
-              {REST_OPTIONS.map((r) => (
-                <button key={r} className={rest === String(r) ? 'active' : ''} onClick={() => setRest(String(r))}>
-                  {formatDuration(r)}
-                </button>
-              ))}
-            </div>
+            <RestPicker value={rest} onChange={setRest} options={REST_OPTIONS} />
           </div>
         )}
         <label className="field">
